@@ -42,7 +42,6 @@ normal inference billing applies. Without a key, nothing is sent.
 
 ![GopherLens architecture: the CLI runs the engine and rules over your Go files, shows findings as a report or an interactive review, and gets AI fixes from GMI Cloud](docs/architecture.png)
 
-[Edit the diagram](docs/architecture.excalidraw) on [excalidraw.com](https://excalidraw.com).
 
 ## Keys
 
