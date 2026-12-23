@@ -38,6 +38,12 @@ again to apply it.
 Pressing `a` on a finding with no built-in fix sends that file to GMI Cloud, and
 normal inference billing applies. Without a key, nothing is sent.
 
+## How it works
+
+![GopherLens architecture: the CLI runs the engine and rules over your Go files, shows findings as a report or an interactive review, and gets AI fixes from GMI Cloud](docs/architecture.png)
+
+[Edit the diagram](docs/architecture.excalidraw) on [excalidraw.com](https://excalidraw.com).
+
 ## Keys
 
 | Key | Action |
