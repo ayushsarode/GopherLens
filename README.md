@@ -1,7 +1,6 @@
 # GopherLens
 
-Go code review in your terminal, with AI fixes powered by
-[GMI Cloud](https://www.gmicloud.ai/en).
+Go code review in your terminal, with AI fixes
 
 It finds problems that compile and pass `go vet` but still bite in production,
 such as a `defer` inside a loop or an HTTP call with no timeout.
