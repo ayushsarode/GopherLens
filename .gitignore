@@ -1,0 +1,4 @@
+/bin/
+/gopherlens
+*.test
+coverage.out

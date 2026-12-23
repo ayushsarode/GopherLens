@@ -1,0 +1,304 @@
+package engine
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/tools/go/analysis"
+
+	"github.com/ayushsarode/gopherlens/internal/config"
+	"github.com/ayushsarode/gopherlens/internal/diag"
+	"github.com/ayushsarode/gopherlens/internal/rules"
+)
+
+const violationsSource = `package demo
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+)
+
+var ErrX = errors.New("x")
+
+func Fetch(url string) {
+	http.Get(url)
+}
+
+func Wrap(err error) error {
+	if err == ErrX {
+		return fmt.Errorf("failed: %v", err)
+	}
+	return nil
+}
+`
+
+func writeFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("creating %s: %v", path, err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
+}
+
+func writeModule(t *testing.T, source string) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, dir, "go.mod", "module example.com/demo\n\ngo 1.25\n")
+	writeFile(t, dir, "demo.go", source)
+	return dir
+}
+
+func TestRunReportsViolations(t *testing.T) {
+	dir := writeModule(t, violationsSource)
+
+	res, err := Run(context.Background(), Options{Dir: dir})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Packages != 1 {
+		t.Fatalf("Packages = %d, want 1", res.Packages)
+	}
+	if len(res.LoadErrors) != 0 {
+		t.Fatalf("unexpected load errors: %v", res.LoadErrors)
+	}
+
+	seen := make(map[string]bool)
+	for _, f := range res.Findings {
+		seen[f.Rule] = true
+		if filepath.IsAbs(f.File) {
+			t.Errorf("finding path %q should be relative to the scan directory", f.File)
+		}
+		if f.Line <= 0 || f.Column <= 0 {
+			t.Errorf("finding %+v has no source position", f)
+		}
+	}
+	for _, want := range []string{"errorcompare", "errorwrap", "httpdefaultclient"} {
+		if !seen[want] {
+			t.Errorf("no finding for rule %q; findings: %+v", want, res.Findings)
+		}
+	}
+	for i := 1; i < len(res.Findings); i++ {
+		if res.Findings[i-1].File > res.Findings[i].File {
+			t.Errorf("findings are not sorted: %+v", res.Findings)
+		}
+	}
+}
+
+func TestRunMinSeverity(t *testing.T) {
+	dir := writeModule(t, violationsSource)
+
+	res, err := Run(context.Background(), Options{Dir: dir, MinSeverity: diag.Medium})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Findings) != 1 {
+		t.Fatalf("Findings = %d, want 1 medium finding: %+v", len(res.Findings), res.Findings)
+	}
+	if res.Findings[0].Rule != "httpdefaultclient" {
+		t.Errorf("Rule = %q, want httpdefaultclient", res.Findings[0].Rule)
+	}
+}
+
+func TestRunNoRulesAboveThreshold(t *testing.T) {
+	dir := writeModule(t, "package demo\nfunc f(done func()) { for range 2 { defer done() } }\n")
+	writeFile(t, dir, "broken/broken.go", "package broken\nvar _ = missingName\n")
+
+	res, err := Run(t.Context(), Options{Dir: dir, MinSeverity: diag.High})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Packages != 1 || len(res.Findings) != 0 || !strings.Contains(strings.Join(res.LoadErrors, "\n"), "missingName") {
+		t.Errorf("expected one valid package, no findings and a load error, got %+v", res)
+	}
+}
+
+func TestRunExclude(t *testing.T) {
+	dir := writeModule(t, violationsSource)
+
+	res, err := Run(context.Background(), Options{
+		Dir:     dir,
+		Exclude: []string{"httpdefaultclient", "errorwrap", "errorcompare"},
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Findings) != 0 {
+		t.Fatalf("Findings = %+v, want none", res.Findings)
+	}
+	if res.Packages != 1 {
+		t.Errorf("Packages = %d, want 1", res.Packages)
+	}
+}
+
+func TestRunIllTypedPackageIsReported(t *testing.T) {
+	dir := writeModule(t, "package demo\n\nfunc Broken() { undefined() }\n")
+
+	res, err := Run(context.Background(), Options{Dir: dir})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Findings) != 0 {
+		t.Errorf("Findings = %+v, want none for an ill-typed package", res.Findings)
+	}
+	if len(res.LoadErrors) == 0 {
+		t.Error("expected a load error for the ill-typed package")
+	}
+	if !strings.Contains(strings.Join(res.LoadErrors, "\n"), "undefined") {
+		t.Errorf("load errors do not mention the type error: %v", res.LoadErrors)
+	}
+}
+
+func TestRunNoMatchingPackages(t *testing.T) {
+	dir := writeModule(t, "package demo\n")
+
+	res, err := Run(context.Background(), Options{Dir: dir, Patterns: []string{"./does-not-exist"}})
+	if err != nil {
+		return // reporting the load failure as an error is also acceptable
+	}
+	if res.Packages != 0 {
+		t.Errorf("Packages = %d, want 0", res.Packages)
+	}
+	if len(res.LoadErrors) == 0 {
+		t.Error("expected the failed load to be reported")
+	}
+}
+
+func TestRunSkipsGeneratedFiles(t *testing.T) {
+	dir := writeModule(t, violationsSource)
+	// The same violations under new names, so the package still type-checks.
+	gen := strings.NewReplacer("ErrX", "ErrGen", "func Fetch", "func FetchGen", "func Wrap", "func WrapGen").Replace(violationsSource)
+	writeFile(t, dir, "gen.pb.go", "// Code generated by protoc-gen-go. DO NOT EDIT.\n\n"+gen)
+
+	count := func(include bool) int {
+		res, err := Run(context.Background(), Options{Dir: dir, IncludeGenerated: include})
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		n := 0
+		for _, f := range res.Findings {
+			if f.File == "gen.pb.go" {
+				n++
+			}
+		}
+		return n
+	}
+	if n := count(false); n != 0 {
+		t.Fatalf("generated file reported %d finding(s) by default, want 0", n)
+	}
+	if n := count(true); n == 0 {
+		t.Fatal("IncludeGenerated did not report the generated file's findings")
+	}
+}
+
+func TestRunAttachesErrorFixes(t *testing.T) {
+	dir := writeModule(t, violationsSource)
+	res, err := Run(context.Background(), Options{Dir: dir})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, rule := range []string{"errorwrap", "errorcompare"} {
+		found := false
+		for _, f := range res.Findings {
+			if f.Rule == rule {
+				found = true
+				if f.Fix == nil {
+					t.Errorf("%s finding has no fix", rule)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("no %s finding", rule)
+		}
+	}
+}
+
+func TestInlineDirectives(t *testing.T) {
+	dir := writeModule(t, `package demo
+
+import (
+	"errors"
+	"fmt"
+)
+
+var ErrX = errors.New("x")
+
+func A(err error) error {
+	//gopherlens:ignore errorwrap wrapping hides an internal error type
+	return fmt.Errorf("a: %v", err)
+}
+
+func B(err error) error {
+	return fmt.Errorf("b: %v", err) //gopherlens:ignore all
+}
+
+func C(err error) error {
+	return fmt.Errorf("c: %v", err) // not suppressed
+}
+
+//gopherlens:ignore errorcompare,errorwrap
+func D(err error) error {
+	if err == ErrX {
+		return fmt.Errorf("d: %v", err)
+	}
+	return nil
+}
+
+func E(err error) error {
+	//gopherlens:ignore ctxfirst wrong rule, so nothing is hidden
+	return fmt.Errorf("e: %v", err)
+}
+`)
+	res, err := Run(context.Background(), Options{Dir: dir})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var lines []int
+	for _, f := range res.Findings {
+		lines = append(lines, f.Line)
+	}
+	// Only C (line 20) and E (line 33) remain; A, B and both in D are hidden.
+	if len(lines) != 2 || lines[0] != 20 || lines[1] != 33 {
+		t.Fatalf("remaining findings on lines %v, want [20 33]", lines)
+	}
+	if res.Suppressed != 4 {
+		t.Fatalf("Suppressed = %d, want 4", res.Suppressed)
+	}
+}
+
+func TestIgnoreFileDirectiveAndConfig(t *testing.T) {
+	dir := writeModule(t, "//gopherlens:ignore-file errorwrap legacy code\n\n"+violationsSource)
+	writeFile(t, dir, "legacy/old.go", "package legacy\n\nimport \"net/http\"\n\nfunc F(u string) { http.Get(u) }\n")
+	res, err := Run(context.Background(), Options{
+		Dir:    dir,
+		Ignore: []config.Ignore{{Paths: []string{"legacy/**"}}},
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, f := range res.Findings {
+		if f.Rule == "errorwrap" || strings.HasPrefix(f.File, "legacy") {
+			t.Errorf("not suppressed: %s %s:%d", f.Rule, f.File, f.Line)
+		}
+	}
+	if res.Suppressed != 2 {
+		t.Fatalf("Suppressed = %d, want 2", res.Suppressed)
+	}
+}
+
+func TestRunRuleRecoversPanics(t *testing.T) {
+	md := rules.Metadata{ID: "boom", Analyzer: &analysis.Analyzer{
+		Name: "boom",
+		Run:  func(*analysis.Pass) (any, error) { panic("unexpected node") },
+	}}
+	err := runRule(md, &analysis.Pass{})
+	if err == nil || !strings.Contains(err.Error(), "panic: unexpected node") {
+		t.Fatalf("runRule = %v, want the panic as an error", err)
+	}
+}
