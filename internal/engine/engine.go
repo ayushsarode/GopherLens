@@ -308,7 +308,6 @@ func analyzePackage(pkg *packages.Package, selected []rules.Metadata, baseDir st
 	modernizeSeen := map[diagKey]bool{}
 	var modernizeUnits []unit
 	for _, u := range expandUnits(selected, opts.Exclude) {
-		u := u
 		var found []diag.Finding
 		suppressedBefore := out.suppressed
 		isModernize := len(u.md.Suite) > 0
@@ -431,14 +430,7 @@ func hasDirective(file *ast.File) bool {
 // holds the package's syntax trees and type information in memory, so a small
 // cap keeps peak memory predictable on large repositories.
 func maxConcurrency() int {
-	n := runtime.GOMAXPROCS(0)
-	if n < 1 {
-		n = 1
-	}
-	if n > 8 {
-		n = 8
-	}
-	return n
+	return min(max(runtime.GOMAXPROCS(0), 1), 8)
 }
 
 func displayPath(baseDir, filename string) string {

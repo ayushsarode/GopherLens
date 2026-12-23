@@ -44,8 +44,7 @@ func Apply(content []byte, f *diag.Fix) ([]byte, error) {
 	out := content
 	// Edits are sorted and non-overlapping; applying them back to front keeps
 	// every earlier offset valid.
-	for i := len(f.Edits) - 1; i >= 0; i-- {
-		e := f.Edits[i]
+	for _, e := range slices.Backward(f.Edits) {
 		if e.Start < 0 || e.End > len(content) || e.Start > e.End {
 			return nil, fmt.Errorf("edit [%d:%d] out of range", e.Start, e.End)
 		}
@@ -100,8 +99,7 @@ func ApplyAll(content []byte, fixes []*diag.Fix) ([]byte, int) {
 		return merged[i].End < merged[j].End
 	})
 	out := content
-	for i := len(merged) - 1; i >= 0; i-- {
-		e := merged[i]
+	for _, e := range slices.Backward(merged) {
 		next := make([]byte, 0, len(out)-(e.End-e.Start)+len(e.NewText))
 		next = append(next, out[:e.Start]...)
 		next = append(next, e.NewText...)
@@ -133,12 +131,7 @@ func mergeEdits(content []byte, accepted, edits []diag.Edit) ([]diag.Edit, bool)
 				return nil, false
 			}
 		}
-		for _, a := range add {
-			if e == a {
-				dup = true
-				break
-			}
-		}
+		dup = dup || slices.Contains(add, e)
 		if !dup {
 			add = append(add, e)
 		}

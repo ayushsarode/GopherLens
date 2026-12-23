@@ -112,7 +112,7 @@ func TestTableWrapping(t *testing.T) {
 				t.Errorf("unexpected styling (color=%t): %q", color, out)
 			}
 			plain := ansi.Strip(out)
-			for _, line := range strings.Split(plain, "\n") {
+			for line := range strings.SplitSeq(plain, "\n") {
 				if w := lipgloss.Width(line); w > tc.width {
 					t.Errorf("line uses %d columns, limit %d: %q", w, tc.width, line)
 				}

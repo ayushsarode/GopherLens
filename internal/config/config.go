@@ -150,7 +150,7 @@ func matchSegments(pattern, name []string) bool {
 }
 
 func validPattern(p string) error {
-	for _, seg := range strings.Split(p, "/") {
+	for seg := range strings.SplitSeq(p, "/") {
 		if seg == "**" {
 			continue
 		}

@@ -230,7 +230,7 @@ func (m *model) helpView() string {
 		line("1 / 2 / 3", "detail, diff and rule tabs"),
 		line("tab", "switch list and detail focus"),
 		line("i", "ignore the selected finding (this session)"),
-		line("a", "apply the fix, or generate one with AI (GMI_API_KEY); confirms with y/n"),
+		line("a", "apply the fix, or generate one with AI (GMICLOUD_API_KEY); confirms with y/n"),
 		line("A", "apply every fix in view; confirms with y/n"),
 		line("", "  narrow it first: / errorwrap then A fixes one rule"),
 		line("r", "rescan with the original options"),

@@ -7,6 +7,7 @@ import (
 )
 
 func TestScanWorksWithoutAIKey(t *testing.T) {
+	t.Setenv("GMICLOUD_API_KEY", "")
 	t.Setenv("GMI_API_KEY", "")
 	t.Chdir(tempModule(t, deferInLoopSource))
 	var stdout, stderr bytes.Buffer
@@ -14,7 +15,7 @@ func TestScanWorksWithoutAIKey(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
 	}
-	if strings.Contains(stderr.String(), "GMI_API_KEY") {
+	if strings.Contains(stderr.String(), "GMICLOUD_API_KEY") {
 		t.Fatalf("a missing key must be silent, got: %q", stderr.String())
 	}
 }

@@ -121,7 +121,7 @@ func (m *model) fixActions(f diag.Finding, width int) string {
 		line = accentStyle.Bold(true).Render("No auto-fix") +
 			mutedStyle.Render("   ") + key("a") + mutedStyle.Render(" generate one with AI")
 	default:
-		line = mutedStyle.Render("No auto-fix for this rule · set GMI_API_KEY to generate fixes with AI")
+		line = mutedStyle.Render("No auto-fix for this rule · set GMICLOUD_API_KEY to generate fixes with AI")
 	}
 	return fit(line, width)
 }

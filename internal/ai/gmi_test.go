@@ -166,7 +166,7 @@ func TestFixInvalidJSON(t *testing.T) {
 }
 
 func TestFixGuards(t *testing.T) {
-	if _, err := (&Client{}).Fix(context.Background(), testRequest(testContent)); err == nil || !strings.Contains(err.Error(), "GMI_API_KEY") {
+	if _, err := (&Client{}).Fix(context.Background(), testRequest(testContent)); err == nil || !strings.Contains(err.Error(), "GMICLOUD_API_KEY") {
 		t.Fatalf("missing key = %v", err)
 	}
 	c := &Client{APIKey: "k"}
@@ -245,7 +245,7 @@ func TestFixAuthFailureNotRetried(t *testing.T) {
 	t.Cleanup(srv.Close)
 	c := &Client{APIKey: "k", BaseURL: srv.URL + "/v1", RetryDelays: []time.Duration{0, 0}}
 	_, err := c.Fix(context.Background(), testRequest(testContent))
-	if err == nil || !strings.Contains(err.Error(), "Unauthorized") || !strings.Contains(err.Error(), "GMI_API_KEY") {
+	if err == nil || !strings.Contains(err.Error(), "Unauthorized") || !strings.Contains(err.Error(), "GMICLOUD_API_KEY") {
 		t.Fatalf("auth failure = %v, want the cause and a key hint", err)
 	}
 	if strings.Contains(err.Error(), "no worker available") {

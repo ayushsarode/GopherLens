@@ -397,7 +397,7 @@ func TestSourceBlockWrapsLongLines(t *testing.T) {
 	m := newModel(Options{Findings: findings, Packages: 1, BaseDir: dir})
 
 	out := ansi.Strip(m.sourceBlock(findings[0], 30))
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if w := lipgloss.Width(line); w > 30 {
 			t.Errorf("source line exceeds width 30 (%d): %q", w, line)
 		}
@@ -405,7 +405,7 @@ func TestSourceBlockWrapsLongLines(t *testing.T) {
 	if !strings.Contains(out, "     │ ") {
 		t.Errorf("wrapped source has no aligned continuation gutter:\n%s", out)
 	}
-	for _, word := range strings.Fields(long) {
+	for word := range strings.FieldsSeq(long) {
 		if !strings.Contains(out, word) {
 			t.Errorf("source lost word %q:\n%s", word, out)
 		}
@@ -450,7 +450,7 @@ func TestRenderFitsTerminalWidth(t *testing.T) {
 	for _, width := range []int{40, 70, 100, 120} {
 		m := newModel(Options{Findings: findings, Packages: 1, Version: "test", BaseDir: dir})
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
-		for _, line := range strings.Split(m.render(), "\n") {
+		for line := range strings.SplitSeq(m.render(), "\n") {
 			if w := lipgloss.Width(line); w > width {
 				t.Errorf("width %d: rendered line is %d cells: %q", width, w, ansi.Strip(line))
 			}
@@ -470,7 +470,7 @@ func TestCursorFollowsSeverityGroups(t *testing.T) {
 	}
 	m := newTestModel(t, findings, 120, 40)
 	var got []string
-	for i := 0; i < len(findings); i++ {
+	for range findings {
 		f, _ := m.currentFinding()
 		got = append(got, f.Message)
 		pressText(m, "j")

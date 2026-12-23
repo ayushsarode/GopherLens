@@ -36,7 +36,7 @@ func (m *model) aiPanel(width, height int) string {
 		"",
 	}
 	note := "The file and this finding are sent to the model. Nothing is written until you review the diff and confirm with y."
-	for _, ln := range strings.Split(ansi.Wrap(note, max(1, width-3), ""), "\n") {
+	for ln := range strings.SplitSeq(ansi.Wrap(note, max(1, width-3), ""), "\n") {
 		lines = append(lines, "   "+mutedStyle.Render(ln))
 	}
 	lines = append(lines, "", "   "+boldStyle.Render("esc")+" "+mutedStyle.Render("cancel"))

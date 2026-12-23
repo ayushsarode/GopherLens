@@ -77,7 +77,7 @@ type aiAnswer struct {
 // deterministic fix and can reuse fix.Apply unchanged.
 func (c *Client) Fix(ctx context.Context, req FixRequest) (*diag.Fix, error) {
 	if c.APIKey == "" {
-		return nil, errors.New("missing API key (set GMI_API_KEY)")
+		return nil, errors.New("missing API key (set GMICLOUD_API_KEY)")
 	}
 	if len(req.Content) == 0 {
 		return nil, errors.New("empty file")
@@ -217,10 +217,7 @@ func parseRetryAfter(v string) time.Duration {
 	if err != nil || secs <= 0 {
 		return 0
 	}
-	d := time.Duration(secs) * time.Second
-	if d > 30*time.Second {
-		d = 30 * time.Second
-	}
+	d := min(time.Duration(secs)*time.Second, 30*time.Second)
 	return d
 }
 
@@ -249,7 +246,7 @@ func (c *Client) requestOnce(ctx context.Context, httpClient *http.Client, url s
 		// GMI's router can wrap a backend auth rejection in a 5xx; retrying
 		// a rejected key only wastes the review session's time.
 		if authFailure(msg) || resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			return "", fmt.Errorf("%w (GMI rejected the request for this model — check GMI_API_KEY credits and model access in the GMI Cloud console, or try a different -ai-model)", apiErr)
+			return "", fmt.Errorf("%w (GMI rejected the request for this model — check GMICLOUD_API_KEY credits and model access in the GMI Cloud console, or try a different -ai-model)", apiErr)
 		}
 		if transientStatus(resp.StatusCode) {
 			return "", &retryableError{err: apiErr, code: resp.StatusCode, retryAfter: parseRetryAfter(resp.Header.Get("Retry-After"))}

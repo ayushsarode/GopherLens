@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -60,8 +61,9 @@ Silencing findings:
   -write-baseline .gopherlens-baseline.json record today's findings; then
   -baseline .gopherlens-baseline.json       report only new ones
 
-AI fixes are built into the review: set GMI_API_KEY to enable them and press
-a on a finding. -ai-model picks the GMI Cloud model.
+AI fixes are built into the review: set GMICLOUD_API_KEY to enable them and press
+a on a finding. -ai-model or GMICLOUD_MODEL picks the GMI Cloud model.
+The older GMI_API_KEY name for the key still works.
 `
 
 // Run executes the CLI and returns the process exit code.
@@ -98,7 +100,7 @@ func runScan(args []string, stdout, stderr io.Writer) int {
 		includeGen   = fs.Bool("include-generated", false, "also report findings in generated files (// Code generated ... DO NOT EDIT.)")
 		noColor      = fs.Bool("no-color", false, "disable colored output")
 		timeout      = fs.Duration("timeout", 5*time.Minute, "non-negative scan timeout (0 disables)")
-		aiModel      = fs.String("ai-model", ai.DefaultModel, "GMI Cloud model for AI fixes (enabled by GMI_API_KEY)")
+		aiModel      = fs.String("ai-model", ai.DefaultModel, "GMI Cloud model for AI fixes (default from GMICLOUD_MODEL; enabled by GMICLOUD_API_KEY)")
 		configPath   = fs.String("config", "", "config file (default: "+config.FileName+" in the current directory, if present)")
 		baselinePath = fs.String("baseline", "", "hide findings recorded in this baseline file; report only new ones")
 		writeBase    = fs.String("write-baseline", "", "record every current finding in this baseline file and exit")
@@ -181,10 +183,13 @@ func runScan(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// AI fixes are part of the interactive review and turn on automatically
-	// when GMI_API_KEY is set. Nothing is sent until the user presses "a" on
+	// when GMICLOUD_API_KEY is set. Nothing is sent until the user presses "a" on
 	// a finding; the static formats ignore the key.
+	if model := os.Getenv("GMICLOUD_MODEL"); model != "" && !setFlags["ai-model"] {
+		*aiModel = model
+	}
 	var aiClient *ai.Client
-	if key := os.Getenv("GMI_API_KEY"); key != "" {
+	if key := cmp.Or(os.Getenv("GMICLOUD_API_KEY"), os.Getenv("GMI_API_KEY")); key != "" {
 		aiClient = &ai.Client{APIKey: key, Model: *aiModel}
 	}
 
@@ -453,8 +458,8 @@ func branchFromHEAD(path string) string {
 	}
 	line := strings.TrimSpace(string(data))
 	const prefix = "ref: refs/heads/"
-	if strings.HasPrefix(line, prefix) {
-		return strings.TrimPrefix(line, prefix)
+	if after, ok := strings.CutPrefix(line, prefix); ok {
+		return after
 	}
 	if len(line) >= 8 {
 		return line[:8]
@@ -505,7 +510,7 @@ func runRules(args []string, stdout, stderr io.Writer) int {
 
 func splitList(value string) []string {
 	var out []string
-	for _, part := range strings.Split(value, ",") {
+	for part := range strings.SplitSeq(value, ",") {
 		if part = strings.TrimSpace(strings.ToLower(part)); part != "" {
 			out = append(out, part)
 		}
